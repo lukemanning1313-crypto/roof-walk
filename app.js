@@ -14,7 +14,7 @@ const put=(k,v)=>tx('kv','readwrite',s=>s.put(v,k)),get=k=>tx('kv','readonly',s=
 
 const hash=()=>{const[n,...r]=location.hash.slice(1).split('&'),d=t=>{try{return decodeURIComponent(t)}catch(e){return t}};const v=k=>d((r.find(x=>x.startsWith(k+'='))||'').slice(k.length+1));return{name:d(n||''),with:v('with'),at:v('at')}};
 const fresh=()=>({name:hash().name,with:hash().with,who:'',date:new Date().toLocaleDateString('en-US'),weather:'',items:[],checks:{},ask:{},sum:''});
-let tm;function save(){clearTimeout(tm);tm=setTimeout(flush,250)}
+let tm;function save(){clearTimeout(tm);tm=setTimeout(flush,250);later(4000)}
 async function flush(){clearTimeout(tm);if(!W)return;try{await put('walk',W)}catch(e){if(!warned){warned=true;alert('This phone would not save the last change. It may be out of space.')}}}
 addEventListener('pagehide',flush);document.addEventListener('visibilitychange',()=>document.hidden&&flush());
 async function shrink(file,max){const u=URL.createObjectURL(file);try{const im=new Image();im.src=u;await im.decode();const k=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);const t=document.createElement('canvas'),q=Math.min(1,200/Math.max(c.width,c.height));t.width=Math.round(c.width*q);t.height=Math.round(c.height*q);t.getContext('2d').drawImage(c,0,0,t.width,t.height);return{full:c.toDataURL('image/jpeg',.8),thumb:t.toDataURL('image/jpeg',.7),w:c.width,h:c.height}}finally{URL.revokeObjectURL(u)}}
@@ -24,7 +24,7 @@ const isBad=i=>['Problem','Needs fixing','Urgent'].includes(i.level),used=i=>i.p
 const others=()=>W.items.filter(i=>!i.spot),num=i=>i.spot||4+others().indexOf(i),title=i=>i.spot?SPOTS[i.spot-1].t:i.type||'Photo '+num(i),at=i=>i.spot?SPOTS[i.spot-1]:i;
 const svg=p=>`<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${p}</svg>`,CAM=svg('<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/>'),X=svg('<path d="M6 6l12 12M18 6L6 18"/>');
 async function addPhotos(files,item){let bad=0,made=[];for(const f of files){try{const p=await shrink(f,1600),id='p'+blank().id;await put(id,p.full);const it=item||blank();if(!W.items.includes(it))W.items.push(it);it.photos.push({id,thumb:p.thumb,w:p.w,h:p.h});made.push(it)}catch(e){console.error(e);bad++}}
-await flush();if(bad)alert(bad+' photo'+(bad>1?'s':'')+' could not be added. Try again.');return made}
+await flush();later(300);if(bad)alert(bad+' photo'+(bad>1?'s':'')+' could not be added. Try again.');return made}
 $('cam').onchange=$('lib').onchange=async e=>{const f=[...e.target.files];e.target.value='';if(!f.length)return;await addPhotos(f,cur);refresh();card()};
 
 /* map: stays in place, drag or pinch to look closer, pins can be dragged */
@@ -48,6 +48,22 @@ $('stage').addEventListener('wheel',e=>{e.preventDefault();zoom(Z.z*Math.exp(-e.
 function tapMap(t){if(t.pin)openPin(t.pin);else if(cur)leave()}
 function openPin(b){const n=+b.dataset.spot;if(!n)return open_(W.items.find(i=>i.id==b.dataset.open));let i=spotItem(n);if(!i){i=blank({spot:n});W.items.push(i)}open_(i)}
 
+/* every photo uploads by itself, and waits on the phone until there is signal */
+const UP='https://wtzituxfsfmqkjjdsbkc.supabase.co/storage/v1/object/roof-walk/',KEY='sb_publishable_dThlcCYHvPwZTDnPFdUFRA_d03LZC6x';
+let busyUp=false,again=false,upT=null,place=null;
+const notes=()=>JSON.stringify({building:W.name,with:W.with,date:W.date,items:W.items.filter(used).map(i=>({n:num(i),what:title(i),level:i.level,note:i.note,x:at(i).x,y:at(i).y,photos:i.photos.map(p=>p.id)}))});
+const waiting=()=>W.items.reduce((a,i)=>a+i.photos.filter(p=>!W.sent?.[p.id]).length,0);
+async function folder(){if(place)return place;const h=hash();if(!h.at||!crypto.subtle)return null;const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(h.name+'|'+h.at));return place=[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,32)}
+async function post(path,body,type){const c=new AbortController(),t=setTimeout(()=>c.abort(),60000);try{const r=await fetch(UP+path,{method:'POST',headers:{apikey:KEY,'content-type':type},body,signal:c.signal});if(r.ok)return;const e=await r.json().catch(()=>({}));if(r.status==409||e.statusCode=='409'||e.error=='Duplicate')return;throw Error('upload '+r.status+' '+(e.message||''))}finally{clearTimeout(t)}}
+async function sync(){if(!W)return;if(busyUp){again=true;return}busyUp=true;clearTimeout(upT);let ok=true;
+try{const f=await folder();if(f){W.phone??=(Math.random().toString(36).slice(2)+'0000000000').slice(0,10);W.sent??={};
+for(const i of[...W.items])for(const p of[...i.photos]){if(W.sent[p.id])continue;const d=await get(p.id);if(!d)continue;await post(`${f}/${W.phone}/${p.id}.jpg`,await(await fetch(d)).blob(),'image/jpeg');W.sent[p.id]=1;await flush();status()}
+const n=notes();if(n!=W.told&&W.items.some(used)){await post(`${f}/${W.phone}/notes-${Date.now()}.json`,n,'application/json');W.told=n;await flush()}}}catch(e){ok=false;console.warn(e.message)}
+busyUp=false;status();if(again){again=false;later(1500)}else if(!ok)later(20000)}
+const later=ms=>{clearTimeout(upT);upT=setTimeout(sync,ms)};
+function status(){const e=$('up');if(!e||!W)return;const n=W.items.reduce((a,i)=>a+i.photos.length,0),w=waiting();e.hidden=!n||!hash().at;e.textContent=w?`${n-w} of ${n} photos uploaded${navigator.onLine?'':'. The rest go when you have signal'}`:n==1?'Photo uploaded':`All ${n} photos uploaded`;e.classList.toggle('ok',!w)}
+addEventListener('online',()=>later(500));addEventListener('offline',status);document.addEventListener('visibilitychange',()=>{if(!document.hidden)later(500)});
+
 /* the phone's own back button or swipe closes whatever is open */
 const open=[];let leaving=false;
 const enter=f=>{open.push(f);history.pushState({n:open.length},'')},leave=()=>{if(leaving||!open.length)return;leaving=true;history.back()};
@@ -64,7 +80,7 @@ function unlocate(){if(watch!=null)navigator.geolocation.clearWatch(watch);watch
 /* one screen */
 function refresh(){W.items=W.items.filter(i=>i==cur||used(i));$('name').textContent=W.name||'Roof walk';$('mi').src=view=='plan'?'plan.jpg':'aerial.jpg';$('pins').innerHTML=pins();document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v==view));
 const n=W.items.reduce((a,i)=>a+i.photos.length,0);const its=W.items.filter(i=>used(i)).sort((a,b)=>num(a)-num(b));$('tray').hidden=!!cur;$('tray').innerHTML=its.length?`<div class=strip>${its.map(i=>`<button data-item="${i.id}" class="${isBad(i)?'bad':''}" aria-label="${esc(title(i))}">${i.photos[0]?`<img alt="" src="${i.photos[0].thumb}">`:`<em>${esc(i.type||i.level||'Note')}</em>`}<b class="${i.spot?'s':''}">${num(i)}</b></button>`).join('')}</div>`:'<p>Start with 1, 2 and 3. Tap a number to see what to check. For anything else, tap Take photos.</p>';
-$('bar').hidden=!!cur;$('bar').innerHTML=`<button class=go data-a=shoot>${CAM}Take photos</button><button data-a=report>Report${n?`<small>${n} photo${n>1?'s':''}</small>`:''}</button>`;requestAnimationFrame(fit)}
+$('bar').hidden=!!cur;$('bar').innerHTML=`<button class=go data-a=shoot>${CAM}Take photos</button><button data-a=report>Report${n?`<small>${n} photo${n>1?'s':''}</small>`:''}</button>`;status();requestAnimationFrame(fit)}
 const shots=i=>`<div class=shots><button class=add data-a=shoot>${CAM}${i.photos.length?'More':'Take photos'}</button>${i.photos.map((q,n)=>`<figure><img alt="Photo ${n+1}" src="${q.thumb}"><button data-dp=${n} aria-label="Remove photo ${n+1}">${X}</button></figure>`).join('')}<button class=add2 data-a=lib>From my<br>photos</button></div>`;
 function card(){const c=$('card'),i=cur;c.hidden=!i;if(!i){c.innerHTML='';room();return}const p=i.spot&&SPOTS[i.spot-1];
 c.innerHTML=`<div class=ct><h2><b class="${p?'s':''}">${num(i)}</b>${p?p.t:esc(i.type||'What is it?')}</h2><button class=x data-a=done aria-label="Close">${X}</button></div>${p?`<p>${p.k}</p>`:`<div class=pick>${TYPES.map(t=>`<button data-ty="${t}" class="${i.type==t?'on':''}">${t}</button>`).join('')}</div>`}
@@ -100,14 +116,14 @@ if(b.closest('#stage')&&b.classList.contains('pin')){if(e.detail==0)openPin(b);r
 if(d.item)open_(W.items.find(i=>i.id==d.item));else if(d.spot)openPin(b);
 else if(d.v){view=d.v;refresh()}else if(d.lv){cur.level=cur.level==d.lv?'':d.lv;save();refresh();card()}else if(d.ty){cur.type=cur.type==d.ty?'':d.ty;save();const s=b.parentNode.scrollLeft;refresh();card();$('card').querySelector('.pick').scrollLeft=s}
 else if(d.lab){const i=made.at(-1);i.type=i.type==d.lab?'':d.lab;save();const s=$('labels').scrollLeft;labels();$('labels').scrollLeft=s}
-else if(d.dp){if(confirm('Remove this photo?')){const[p]=cur.photos.splice(+d.dp,1);await flush();await del(p.id);refresh();card()}}
+else if(d.dp){if(confirm('Remove this photo?')){const[p]=cur.photos.splice(+d.dp,1);await flush();await del(p.id);later(4000);refresh();card()}}
 else if(d.a)await A[d.a]()});
 const A={shoot,native:()=>{open.pop()?.();$('cam').click()},snap,camdone:leave,lib:()=>$('lib').click(),done:leave,zi:()=>zoom(Z.z*1.7),zo:()=>zoom(Z.z/1.7),all:()=>zoom(1),
 report:()=>{inReport=true;$('report').hidden=false;enter(()=>{inReport=false;$('report').hidden=true;refresh()});drawReport();$('rbody').scrollTop=0},back:leave,
-rm:async()=>{if(!confirm('Delete this and its photos?'))return;const i=cur;W.items.splice(W.items.indexOf(i),1);await flush();for(const p of i.photos)await del(p.id);leave()},
+rm:async()=>{if(!confirm('Delete this and its photos?'))return;const i=cur;W.items.splice(W.items.indexOf(i),1);await flush();for(const p of i.photos)await del(p.id);later(4000);leave()},
 };
 addEventListener('resize',()=>{room();fit()});
 history.replaceState(null,'');$('name').textContent=hash().name||'Roof walk';
 (async()=>{W=await get('walk')||fresh();
 const h=hash();if(h.name)W.name=h.name;if(h.with)W.with=h.with;if(W.map){W.map=0;W.items.forEach(i=>{delete i.x;delete i.y})}W.items=W.items.filter(used);W.items.forEach(i=>{if(i.level=='Just a record')i.level='';if(i.level=='Keep an eye on')i.level='Not sure'});
-refresh();new ResizeObserver(()=>fit()).observe($('stage'));navigator.storage?.persist?.();if('serviceWorker'in navigator&&location.protocol=='https:')navigator.serviceWorker.register('sw.js')})().catch(e=>{console.error(e);$('tray').innerHTML='<p><b>Your saved photos did not load.</b> They are still on this phone.</p>';$('bar').innerHTML='<button class=go id=again>Try again</button>';$('again').onclick=()=>location.reload()});
+refresh();later(800);new ResizeObserver(()=>fit()).observe($('stage'));navigator.storage?.persist?.();if('serviceWorker'in navigator&&location.protocol=='https:')navigator.serviceWorker.register('sw.js')})().catch(e=>{console.error(e);$('tray').innerHTML='<p><b>Your saved photos did not load.</b> They are still on this phone.</p>';$('bar').innerHTML='<button class=go id=again>Try again</button>';$('again').onclick=()=>location.reload()});

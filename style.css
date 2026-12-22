@@ -20,4 +20,4 @@ input:not([type=file]),textarea{display:block;width:100%;font:inherit;font-weigh
 :focus-visible{outline:3px solid #4d9fd6;outline-offset:2px}
 @media(orientation:landscape) and (max-height:520px){#card{left:auto;right:8px;margin:0;width:46%;max-height:calc(100dvh - 16px)}#tray p{display:none}}
 #nocam{position:absolute;inset:0;z-index:2;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center}.rbar button{white-space:nowrap}
-.rh{cursor:default}
+.rh{cursor:default}#up{padding:8px 16px 0;font-size:15px;color:#51615b}#up.ok{color:#1f7a4d;font-weight:600}
