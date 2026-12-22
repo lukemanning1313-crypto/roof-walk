@@ -1,7 +1,7 @@
 'use strict';
 const $=i=>document.getElementById(i),esc=t=>String(t??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 // This roof. Everything the walker would otherwise have to type.
-const SPOTS=[{n:1,x:.2255,y:.6092,t:'West low point',k:'Dips about 7 inches. Is water reaching the drain?'},{n:2,x:.6005,y:.5168,t:'East low point',k:'Dips about 6 inches, by the possible hatch. Is water reaching the drain?'},{n:3,x:.5826,y:.1992,t:'Dark patch',k:'Shows in the 2016 and 2020 aerials. Water, dirt or an old repair?'}];
+const SPOTS=[{n:1,x:.2255,y:.6092,t:'West low point',k:'The roof slopes down about 7 inches to here. Is water reaching the drain?'},{n:2,x:.6005,y:.5168,t:'East low point',k:'The roof slopes down about 6 inches to here, by the possible hatch. Is water reaching the drain?'},{n:3,x:.5826,y:.1992,t:'Dark patch',k:'Shows in the 2016 and 2020 aerials. Water, dirt or an old repair?'}];
 const FACTS=[['22 to 26 years old','Best estimate'],['About 25,700 sq ft','All sections'],['Likely loose stone','Pavers at the corners'],['36 to 44 ft up','Main roof']];
 const TYPES=['Drain','Standing water','Wall or edge','Unit label','Pipe or hatch','Stone or pavers','Old patch','Ceiling','Other'],LEVEL=['Looks fine','Not sure','Problem'];
 
